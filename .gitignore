@@ -26,3 +26,4 @@ dist-ssr
 # Data buku hasil kelola admin & cover unggahan
 server/data/
 public/img/upload-*
+.env

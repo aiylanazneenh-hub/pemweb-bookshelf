@@ -2,9 +2,29 @@
 // Endpoint: POST /api/chat   body: { pesan: "..." }
 // Balasan : { balasan: "teks", buku: [ ...maksimal 3 buku ] }
 import { Router } from "express";
-import { books, categories } from "../store.js";
+import { pool } from "../db.js";
 
 const router = Router();
+
+/* ------------------------------------------------------------------
+   DATA DARI DATABASE
+   Buku dan kategori dibaca dari Supabase, lalu disimpan sementara
+   10 detik supaya tidak query berulang untuk setiap pesan.
+------------------------------------------------------------------ */
+let books = [];
+let categories = [];
+let terakhirMuat = 0;
+
+async function muatData() {
+  if (books.length > 0 && Date.now() - terakhirMuat < 10_000) return;
+  const [dataBuku, dataKategori] = await Promise.all([
+    pool.query("SELECT * FROM books"),
+    pool.query("SELECT * FROM categories ORDER BY id"),
+  ]);
+  books = dataBuku.rows;
+  categories = dataKategori.rows;
+  terakhirMuat = Date.now();
+}
 
 /* ------------------------------------------------------------------
    DATA BALASAN TETAP
@@ -40,7 +60,6 @@ const kataAbaikan = [
 const aliasKategori = {
   novel: [1, 2], fiksi: [1, 2], cerita: [1, 2], romantis: [2], kartun: [19],
   pancasila: [5], negara: [5], bangsa: [5], pemerintahan: [5], demokrasi: [5], uud: [5],
-  politik: [5], kewarganegaraan: [5],
   cpns: [6], kedinasan: [6], snbt: [6], utbk: [6], sbmptn: [6], ptn: [6], tryout: [6], skd: [6],
   skripsi: [7], penelitian: [7], metode: [7], riset: [7],
   ipa: [9], english: [10], grammar: [10], vocabulary: [10],
@@ -73,11 +92,11 @@ function ambilKataKunci(pesan) {
     .filter((kata) => kata.length >= 3 && !kataAbaikan.includes(kata));
 }
 
-// Teks yang dicari: judul + penulis + nama kategori (+ deskripsi kalau diminta)
+// Teks yang dicari: judul + penulis + nama kategori
 function teksBuku(buku, denganDeskripsi = false) {
   const kategori = categories.find((k) => k.id === buku.kategori_id);
   let teks = buku.judul + " " + buku.penulis + " " + (kategori ? kategori.nama_kategori : "");
-  if (denganDeskripsi) teks += " " + buku.deskripsi;
+  if (denganDeskripsi) teks += " " + (buku.deskripsi || "");
   return teks.toLowerCase();
 }
 
@@ -95,50 +114,22 @@ function cariBuku(pesan, denganDeskripsi = false) {
   return (cocokSemua.length > 0 ? cocokSemua : bernilai).map((x) => x.buku);
 }
 
-// Jarak edit: berapa huruf yang beda antara dua kata
-function jarakEdit(a, b) {
-  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      dp[i][j] = Math.min(
-        dp[i - 1][j] + 1,
-        dp[i][j - 1] + 1,
-        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-      );
-    }
-  }
-  return dp[a.length][b.length];
-}
-
-// Apakah ada kata di pesan yang sama/mirip (typo kecil) dengan salah satu kata target?
-function memuatMirip(pesan, daftarKata) {
-  const kataPesan = pesan.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
-  return daftarKata.some((target) =>
-    kataPesan.some((kata) => {
-      if (kata === target) return true;
-      const batas = target.length >= 8 ? 2 : target.length >= 5 ? 1 : 0;
-      return batas > 0 && jarakEdit(kata, target) <= batas;
-    })
-  );
-}
-
-// Cari kategori yang disebut pengguna (toleran typo)
+// Cari kategori yang disebut pengguna (bisa lebih dari satu, mis. "komik")
 function cariKategori(pesan) {
   const idAlias = Object.entries(aliasKategori)
-    .filter(([kata]) => memuatMirip(pesan, [kata]))
+    .filter(([kata]) => memuat(pesan, [kata]))
     .flatMap(([, ids]) => ids);
 
   return categories.filter((k) => {
     const kataKategori = k.nama_kategori.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4);
-    return memuatMirip(pesan, kataKategori) || idAlias.includes(k.id);
+    return memuat(pesan, kataKategori) || idAlias.includes(k.id);
   });
 }
 
 /* ------------------------------------------------------------------
    ENDPOINT
 ------------------------------------------------------------------ */
-router.post("/", async (req, res) => {
+router.post("/", async (req, res, next) => {
   const pesan = (req.body.pesan || "").trim().toLowerCase();
 
   if (pesan === "") {
@@ -147,6 +138,12 @@ router.post("/", async (req, res) => {
 
   // jeda 0,7 detik supaya titik-titik "mengetik" sempat terlihat
   await new Promise((selesai) => setTimeout(selesai, 700));
+
+  try {
+    await muatData();
+  } catch (err) {
+    return next(err);
+  }
 
   const jumlahKata = pesan.split(/\s+/).length;
   const kategoriCocok = cariKategori(pesan);
@@ -181,7 +178,7 @@ router.post("/", async (req, res) => {
     return res.json({ balasan: "Ini buku dengan harga tertinggi:", buku: hasil });
   }
   if (memuat(pesan, ["terbaru", "baru"])) {
-    const hasil = [...kandidat].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);
+    const hasil = [...kandidat].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 3);
     return res.json({ balasan: "Ini buku yang paling baru ditambahkan:", buku: hasil });
   }
 
@@ -231,7 +228,7 @@ router.post("/", async (req, res) => {
   if (kategoriCocok.length > 0) {
     const namaKategori = kategoriCocok.slice(0, 2).map((k) => k.nama_kategori).join(" / ");
     return res.json({
-      balasan: `Ini buku dari kategori ${namaKategori}:`,
+      balasan: `Aku tidak menemukan judul yang persis, tapi ini buku terkait dari kategori ${namaKategori}:`,
       buku: kandidat.slice(0, 3),
     });
   }
