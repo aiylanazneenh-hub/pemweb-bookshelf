@@ -24,7 +24,9 @@ async function request(path, options = {}) {
   return data;
 }
 
-export const kirimPesanChat = (pesan) =>
-  request("/chat", { method: "POST", body: JSON.stringify({ pesan }) });
+export const kirimPesanChat = (pesan, id_session) =>
+  request("/chat", { method: "POST", body: JSON.stringify({ pesan, id_session }) });
+
+export const ambilRiwayatChat = (id_session) => request(`/chat/riwayat/${id_session}`);
 
 export const ambilBuku = () => request("/books?sort=terbaru");

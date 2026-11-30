@@ -3,6 +3,7 @@
 // Balasan : { balasan: "teks", buku: [ ...maksimal 3 buku ] }
 import { Router } from "express";
 import { pool } from "../db.js";
+import { catatChat, ambilRiwayat } from "../chatLog.js";
 
 const router = Router();
 
@@ -17,19 +18,29 @@ let terakhirMuat = 0;
 
 async function muatData() {
   if (books.length > 0 && Date.now() - terakhirMuat < 10_000) return;
-  const [dataBuku, dataKategori] = await Promise.all([
-    pool.query("SELECT * FROM books"),
-    pool.query("SELECT * FROM categories ORDER BY id"),
-  ]);
+
+  const dataBuku = await pool.query("SELECT * FROM books");
+  const dataKategori = await pool.query("SELECT * FROM categories ORDER BY id");
+  const dataBalasan = await pool.query("SELECT kata_kunci, balasan FROM chat_replies ORDER BY id_reply");
+
   books = dataBuku.rows;
   categories = dataKategori.rows;
+
+  // ubah "halo,hai,hello" menjadi daftar ["halo", "hai", "hello"]
+  if (dataBalasan.rows.length > 0) {
+    obrolan = dataBalasan.rows.map((r) => ({
+      kata: r.kata_kunci.split(","),
+      balasan: r.balasan,
+    }));
+  }
+
   terakhirMuat = Date.now();
 }
 
 /* ------------------------------------------------------------------
    DATA BALASAN TETAP
 ------------------------------------------------------------------ */
-const obrolan = [
+let obrolan = [
   { kata: ["halo", "hai", "hello", "hi"], balasan: "Halo! Mau cari buku apa hari ini? 😊" },
   { kata: ["makasih", "terima kasih", "thanks"], balasan: "Sama-sama! 😊" },
   { kata: ["apa kabar"], balasan: "Baik dong! Kamu gimana? 😄" },
@@ -129,7 +140,7 @@ function cariKategori(pesan) {
 /* ------------------------------------------------------------------
    ENDPOINT
 ------------------------------------------------------------------ */
-router.post("/", async (req, res, next) => {
+router.post("/", catatChat, async (req, res, next) => {
   const pesan = (req.body.pesan || "").trim().toLowerCase();
 
   if (pesan === "") {
@@ -256,6 +267,16 @@ router.post("/", async (req, res, next) => {
     balasan: "Maaf, aku belum paham 🥺 Coba ketik judul, penulis, atau kategori buku. Ketik \"bantuan\" untuk melihat yang bisa kutanyakan.",
     buku: [],
   });
+});
+
+// GET /api/chat/riwayat/:id_session -> semua pesan di satu sesi
+router.get("/riwayat/:id_session", async (req, res, next) => {
+  try {
+    const pesan = await ambilRiwayat(req.params.id_session);
+    res.json({ id_session: req.params.id_session, pesan });
+  } catch (err) {
+    next(err);
+  }
 });
 
 export default router;

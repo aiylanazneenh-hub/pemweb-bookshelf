@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { kirimPesanChat } from "../api";
+import { kirimPesanChat, ambilRiwayatChat } from "../api";
 import { rupiah } from "../utils";
 import BookCover from "./BookCover";
 import { useToast } from "./ui/Toast";
@@ -42,6 +42,22 @@ export default function Chatbot({ onDetail }) {
   const [input, setInput] = useState("");
   const [mengetik, setMengetik] = useState(false);
   const idRef = useRef(1);
+    // nomor sesi disimpan di browser, supaya chat setelah refresh tetap satu percakapan
+  const idSessionRef = useRef(localStorage.getItem("chat_session"));
+
+  // kalau sudah pernah chat, tampilkan riwayat lamanya
+  useEffect(() => {
+    const id = idSessionRef.current;
+    if (!id) return;
+    ambilRiwayatChat(id)
+      .then((data) => {
+        if (data.pesan.length > 0) {
+          setPesan([pesanAwal, ...data.pesan]);
+          idRef.current = data.pesan[data.pesan.length - 1].id + 1;
+        }
+      })
+      .catch(() => {});
+  }, []);
   const kotakRef = useRef(null);
 
   const [pos, setPos] = useState({
@@ -72,7 +88,11 @@ export default function Chatbot({ onDetail }) {
     setMengetik(true);
 
     try {
-      const data = await kirimPesanChat(teks);
+      const data = await kirimPesanChat(teks, idSessionRef.current);
+      if (data.id_session) {
+        idSessionRef.current = data.id_session;
+        localStorage.setItem("chat_session", data.id_session);
+      }
       tambah({ dari: "bot", teks: data.balasan, buku: data.buku ?? [] });
     } catch (err) {
       toast(err.message, "error");
