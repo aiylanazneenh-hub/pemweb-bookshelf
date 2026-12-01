@@ -91,8 +91,8 @@ function validasiBuku(body) {
   };
 }
 
-// Gambar cover unggahan admin disimpan di public/img (otomatis dilayani Vite sebagai /img/...)
-const IMG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../public/img");
+// Gambar cover unggahan admin disimpan di frontend/public/img (otomatis dilayani Vite sebagai /img/...)
+const IMG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/public/img");
 const MAKS_GAMBAR = 3 * 1024 * 1024;
 const EKSTENSI = { jpeg: "jpg", png: "png", webp: "webp" };
 

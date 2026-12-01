@@ -4,7 +4,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { books as bukuAwal, categories } from "../src/data/books.js";
+import { books as bukuAwal, categories } from "./seed/books.js";
 
 const FOLDER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "data");
 const FILE = path.join(FOLDER, "books.json");
