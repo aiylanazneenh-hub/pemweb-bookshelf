@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { categories } from "../data/books";
+import { useEffect, useRef, useState } from "react";
+import { ambilBuku, ambilKategori, catatPencarian } from "../apiKatalog";
 import BookCard from "./BookCard";
 
 const judulUrutan = {
@@ -11,43 +11,71 @@ const judulUrutan = {
 
 const inputClass = "border-2 border-slate-900 bg-white px-3 py-3";
 
-export default function Katalog({
-  books = [],
-  filter,
-  setFilter,
-  onReset,
-  onDetail,
-  ringkasanUlasan = {},
-}) {
+export default function Katalog({ filter, setFilter, onReset, onDetail }) {
   const { kata, kategori, tahun, urut } = filter;
 
-  // daftar tahun unik, dari yang terbaru
-  const daftarTahun = useMemo(
-    () => [...new Set(books.map((b) => b.tahun_terbit))].sort((a, b) => b - a),
-    [books]
-  );
+  const [hasil, setHasil] = useState([]); // buku yang ditampilkan
+  const [jumlahSemua, setJumlahSemua] = useState(0); // total semua buku di database
+  const [daftarTahun, setDaftarTahun] = useState([]); // pilihan tahun untuk dropdown
+  const [daftarKategori, setDaftarKategori] = useState([]); // kategori untuk sidebar
+  const [memuat, setMemuat] = useState(true);
+  const [galat, setGalat] = useState("");
+  const [percobaan, setPercobaan] = useState(0); // naik 1 setiap tombol "Coba lagi" ditekan
+  const terakhirDicatat = useRef(""); // kata kunci terakhir yang sudah dicatat
 
-  // pencarian + filter + sorting dihitung ulang setiap filter berubah
-  const hasil = useMemo(() => {
-    const q = kata.trim().toLowerCase();
+  // Kategori untuk sidebar: GET /api/categories
+  useEffect(() => {
+    const kontrol = new AbortController();
+    ambilKategori(kontrol.signal)
+      .then((res) => setDaftarKategori(res.data))
+      .catch((err) => {
+        if (err.name !== "AbortError") setGalat(err.message);
+      });
+    return () => kontrol.abort();
+  }, [percobaan]);
 
-    const list = books.filter((b) => {
-      const cocokTeks =
-        b.judul.toLowerCase().includes(q) || b.penulis.toLowerCase().includes(q);
-      const cocokKategori = kategori === 0 || b.kategori_id === kategori;
-      const cocokTahun = tahun === 0 || b.tahun_terbit === tahun;
-      return cocokTeks && cocokKategori && cocokTahun;
-    });
+  // Buku: GET /api/books. Diambil ulang setiap filter berubah.
+  // Ditunda 300 ms supaya tidak memanggil server di setiap ketikan,
+  // dan permintaan lama dibatalkan kalau filter sudah berubah lagi.
+  useEffect(() => {
+    const kontrol = new AbortController();
+    setMemuat(true);
 
-    list.sort((x, y) => {
-      if (urut === "termurah") return x.harga - y.harga;
-      if (urut === "termahal") return y.harga - x.harga;
-      if (urut === "judul") return x.judul.localeCompare(y.judul);
-      return y.created_at.localeCompare(x.created_at); // terbaru
-    });
+    const tunda = setTimeout(() => {
+      ambilBuku({ kata, kategori, tahun, urut }, kontrol.signal)
+        .then((res) => {
+          setHasil(res.data);
+          setJumlahSemua(res.meta.total_semua);
+          setDaftarTahun(res.meta.daftar_tahun);
+          setGalat("");
+          setMemuat(false);
+        })
+        .catch((err) => {
+          if (err.name === "AbortError") return;
+          setGalat(err.message);
+          setMemuat(false);
+        });
+    }, 300);
 
-    return list;
-  }, [books, kata, kategori, tahun, urut]);
+    return () => {
+      clearTimeout(tunda);
+      kontrol.abort();
+    };
+  }, [kata, kategori, tahun, urut, percobaan]);
+
+  // Catat kata kunci ke tabel search_logs setelah pengguna berhenti mengetik 1 detik.
+  // Kata yang sama berturut-turut tidak dicatat dua kali.
+  useEffect(() => {
+    const k = kata.trim().toLowerCase();
+    if (k.length < 3 || k === terakhirDicatat.current) return;
+
+    const tunda = setTimeout(() => {
+      terakhirDicatat.current = k;
+      catatPencarian(k).catch(() => {}); // kalau gagal dicatat, tampilan tidak terganggu
+    }, 1000);
+
+    return () => clearTimeout(tunda);
+  }, [kata]);
 
   const ubah = (kunci, nilai) => setFilter({ ...filter, [kunci]: nilai });
 
@@ -57,14 +85,12 @@ export default function Katalog({
       <aside>
         <h2 className="text-xl font-bold mb-3">Kategori</h2>
         <ul>
-          {[{ id: 0, nama_kategori: "Semua" }, ...categories].map((c) => (
+          {[{ id: 0, nama_kategori: "Semua" }, ...daftarKategori].map((c) => (
             <li key={c.id} className="border-b border-amber-200">
               <button
                 onClick={() => ubah("kategori", c.id)}
                 className={`w-full text-left py-3 ${
-                  kategori === c.id
-                    ? "font-bold border-l-4 border-amber-600 pl-3"
-                    : "pl-4"
+                  kategori === c.id ? "font-bold border-l-4 border-amber-600 pl-3" : "pl-4"
                 }`}
               >
                 {c.nama_kategori}
@@ -75,7 +101,7 @@ export default function Katalog({
       </aside>
 
       <div>
-        <h2 className="text-xl font-bold mb-4">{judulUrutan[urut]}</h2>
+        <h2 className="text-xl font-bold mb-4">Koleksi Buku</h2>
 
         <div className="grid gap-3 sm:grid-cols-3 mb-3">
           <input
@@ -99,11 +125,7 @@ export default function Katalog({
             ))}
           </select>
 
-          <select
-            value={urut}
-            onChange={(e) => ubah("urut", e.target.value)}
-            className={inputClass}
-          >
+          <select value={urut} onChange={(e) => ubah("urut", e.target.value)} className={inputClass}>
             {Object.entries(judulUrutan).map(([nilai, label]) => (
               <option key={nilai} value={nilai}>
                 {label}
@@ -120,24 +142,38 @@ export default function Katalog({
         </div>
 
         <p className="text-sm text-slate-600 mb-6">
-          Menampilkan {hasil.length} dari {books.length} buku
+          {memuat ? "Memuat buku..." : `Menampilkan ${hasil.length} dari ${jumlahSemua} buku`}
         </p>
 
-        {hasil.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-7 gap-y-10">
+        {galat ? (
+          <div className="text-center py-16">
+            <p className="text-red-800 mb-4">{galat}</p>
+            <button
+              onClick={() => {
+                setGalat("");
+                setPercobaan((n) => n + 1);
+              }}
+              className="border-2 border-slate-900 px-4 py-2 font-bold hover:bg-slate-900 hover:text-[#F6F1E4]"
+            >
+              Coba lagi
+            </button>
+          </div>
+        ) : hasil.length > 0 ? (
+          <div
+            className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-7 gap-y-10 ${
+              memuat ? "opacity-60" : ""
+            }`}
+          >
             {hasil.map((b) => (
-              <BookCard
-                key={b.id}
-                book={b}
-                onDetail={onDetail}
-                ringkasan={ringkasanUlasan[b.id]}
-              />
+              <BookCard key={b.id} book={b} onDetail={onDetail} />
             ))}
           </div>
         ) : (
-          <p className="text-center text-slate-600 py-16">
-            Buku tidak ditemukan. Ubah kata kunci atau reset filter.
-          </p>
+          !memuat && (
+            <p className="text-center text-slate-600 py-16">
+              Buku tidak ditemukan. Ubah kata kunci atau reset filter.
+            </p>
+          )
         )}
       </div>
     </section>

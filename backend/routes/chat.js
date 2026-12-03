@@ -4,26 +4,25 @@
 import { Router } from "express";
 import { pool } from "../db.js";
 import { catatChat, ambilRiwayat } from "../chatLog.js";
+import { cariBuku } from "../pencarian.js"; // fungsi pencarian yang sama dengan katalog
 
 const router = Router();
 
 /* ------------------------------------------------------------------
    DATA DARI DATABASE
-   Buku dan kategori dibaca dari Supabase, lalu disimpan sementara
+   Kategori dan balasan obrolan dibaca dari Supabase, lalu disimpan sementara
    10 detik supaya tidak query berulang untuk setiap pesan.
+   (Data buku diambil lewat cariBuku() di pencarian.js, bukan di sini.)
 ------------------------------------------------------------------ */
-let books = [];
 let categories = [];
 let terakhirMuat = 0;
 
 async function muatData() {
-  if (books.length > 0 && Date.now() - terakhirMuat < 10_000) return;
+  if (categories.length > 0 && Date.now() - terakhirMuat < 10_000) return;
 
-  const dataBuku = await pool.query("SELECT * FROM books");
   const dataKategori = await pool.query("SELECT * FROM categories ORDER BY id");
   const dataBalasan = await pool.query("SELECT kata_kunci, balasan FROM chat_replies ORDER BY id_reply");
 
-  books = dataBuku.rows;
   categories = dataKategori.rows;
 
   // ubah "halo,hai,hello" menjadi daftar ["halo", "hai", "hello"]
@@ -103,26 +102,19 @@ function ambilKataKunci(pesan) {
     .filter((kata) => kata.length >= 3 && !kataAbaikan.includes(kata));
 }
 
-// Teks yang dicari: judul + penulis + nama kategori
-function teksBuku(buku, denganDeskripsi = false) {
-  const kategori = categories.find((k) => k.id === buku.kategori_id);
-  let teks = buku.judul + " " + buku.penulis + " " + (kategori ? kategori.nama_kategori : "");
-  if (denganDeskripsi) teks += " " + (buku.deskripsi || "");
-  return teks.toLowerCase();
-}
+// Cari buku dari kalimat pengguna memakai fungsi pencarian BERSAMA (pencarian.js).
+// Percobaan 1: semua kata kunci harus cocok. Kalau kosong, percobaan 2: cukup salah satu.
+async function cariBukuChat(pesan, denganDeskripsi = false) {
+  const kata = ambilKataKunci(pesan).join(" ");
+  if (kata === "") return [];
 
-// Cari buku berdasarkan kata kunci. Yang cocok semua kata diutamakan.
-function cariBuku(pesan, denganDeskripsi = false) {
-  const kunci = ambilKataKunci(pesan);
-  if (kunci.length === 0) return [];
+  const cariDi = denganDeskripsi
+    ? ["judul", "penulis", "kategori", "deskripsi"]
+    : ["judul", "penulis", "kategori"];
 
-  const bernilai = books
-    .map((buku) => ({ buku, skor: kunci.filter((k) => teksBuku(buku, denganDeskripsi).includes(k)).length }))
-    .filter((x) => x.skor > 0)
-    .sort((a, b) => b.skor - a.skor);
-
-  const cocokSemua = bernilai.filter((x) => x.skor === kunci.length);
-  return (cocokSemua.length > 0 ? cocokSemua : bernilai).map((x) => x.buku);
+  const semua = await cariBuku({ kata, cariDi, cocok: "semua", urut: "judul" });
+  if (semua.length > 0) return semua;
+  return cariBuku({ kata, cariDi, cocok: "salah-satu", urut: "judul" });
 }
 
 // Cari kategori yang disebut pengguna (bisa lebih dari satu, mis. "komik")
@@ -140,7 +132,7 @@ function cariKategori(pesan) {
 /* ------------------------------------------------------------------
    ENDPOINT
 ------------------------------------------------------------------ */
-router.post("/", catatChat, async (req, res, next) => {
+async function jawab(req, res, next) {
   const pesan = (req.body.pesan || "").trim().toLowerCase();
 
   if (pesan === "") {
@@ -158,9 +150,7 @@ router.post("/", catatChat, async (req, res, next) => {
 
   const jumlahKata = pesan.split(/\s+/).length;
   const kategoriCocok = cariKategori(pesan);
-  const kandidat = kategoriCocok.length > 0
-    ? books.filter((b) => kategoriCocok.some((k) => k.id === b.kategori_id))
-    : books;
+  const daftarKategori = kategoriCocok.map((k) => k.id); // kosong = semua kategori
 
   // 1. Sapaan singkat ("halo", "terima kasih", ...)
   if (jumlahKata <= 2) {
@@ -181,15 +171,15 @@ router.post("/", catatChat, async (req, res, next) => {
 
   // 4. Termurah / termahal / terbaru (boleh digabung dengan kategori)
   if (memuat(pesan, ["termurah", "murah"])) {
-    const hasil = [...kandidat].sort((a, b) => a.harga - b.harga).slice(0, 3);
+    const hasil = await cariBuku({ daftarKategori, urut: "termurah", batas: 3 });
     return res.json({ balasan: "Ini buku dengan harga paling terjangkau:", buku: hasil });
   }
   if (memuat(pesan, ["termahal", "mahal"])) {
-    const hasil = [...kandidat].sort((a, b) => b.harga - a.harga).slice(0, 3);
+    const hasil = await cariBuku({ daftarKategori, urut: "termahal", batas: 3 });
     return res.json({ balasan: "Ini buku dengan harga tertinggi:", buku: hasil });
   }
   if (memuat(pesan, ["terbaru", "baru"])) {
-    const hasil = [...kandidat].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 3);
+    const hasil = await cariBuku({ daftarKategori, urut: "terbaru", batas: 3 });
     return res.json({ balasan: "Ini buku yang paling baru ditambahkan:", buku: hasil });
   }
 
@@ -197,7 +187,7 @@ router.post("/", catatChat, async (req, res, next) => {
   const tanyaHarga = memuat(pesan, ["harga", "berapa"]);
   const tanyaStok = memuat(pesan, ["stok", "tersedia"]);
   if (tanyaHarga || tanyaStok) {
-    const cocok = cariBuku(pesan);
+    const cocok = await cariBukuChat(pesan);
     if (cocok.length === 1) {
       const b = cocok[0];
       const balasan = tanyaStok
@@ -213,12 +203,12 @@ router.post("/", catatChat, async (req, res, next) => {
 
   // 6. Rekomendasi (per kategori kalau disebut, kalau tidak acak)
   if (memuat(pesan, ["rekomendasi", "rekomen", "saran"])) {
-    const acak = [...kandidat].sort(() => Math.random() - 0.5).slice(0, 3);
+    const acak = await cariBuku({ daftarKategori, urut: "acak", batas: 3 });
     return res.json({ balasan: "Aku rekomendasikan ini untukmu:", buku: acak });
   }
 
   // 7. Cari buku (judul, penulis, atau kategori)
-  const hasil = cariBuku(pesan);
+  const hasil = await cariBukuChat(pesan);
   if (hasil.length > 0) {
     const tanyaAda = memuat(pesan, ["ada"]);
     const balasan =
@@ -240,12 +230,12 @@ router.post("/", catatChat, async (req, res, next) => {
     const namaKategori = kategoriCocok.slice(0, 2).map((k) => k.nama_kategori).join(" / ");
     return res.json({
       balasan: `Aku tidak menemukan judul yang persis, tapi ini buku terkait dari kategori ${namaKategori}:`,
-      buku: kandidat.slice(0, 3),
+      buku: await cariBuku({ daftarKategori, urut: "judul", batas: 3 }),
     });
   }
 
   // 10. Kata kunci muncul di deskripsi buku
-  const lewatDeskripsi = cariBuku(pesan, true);
+  const lewatDeskripsi = await cariBukuChat(pesan, true);
   if (lewatDeskripsi.length > 0) {
     return res.json({
       balasan: "Tidak ada judul yang pas, tapi buku ini membahas hal yang mirip:",
@@ -267,7 +257,9 @@ router.post("/", catatChat, async (req, res, next) => {
     balasan: "Maaf, aku belum paham 🥺 Coba ketik judul, penulis, atau kategori buku. Ketik \"bantuan\" untuk melihat yang bisa kutanyakan.",
     buku: [],
   });
-});
+}
+
+router.post("/", catatChat, (req, res, next) => jawab(req, res, next).catch(next));
 
 // GET /api/chat/riwayat/:id_session -> semua pesan di satu sesi
 router.get("/riwayat/:id_session", async (req, res, next) => {

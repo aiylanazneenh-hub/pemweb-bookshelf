@@ -1,24 +1,15 @@
 // Simpan sebagai: server/routes/katalog.js
-// Endpoint (didaftarkan dengan app.use("/api", booksRouter)):
+// Endpoint (didaftarkan dengan app.use("/api", katalogRouter)):
 //   GET  /api/books?q=&kategori=&tahun=&sort=
 //   GET  /api/categories
 //   POST /api/search-logs   body: { keyword }
 import { Router } from "express";
 import { pool } from "../db.js";
+import { cariBuku } from "../pencarian.js"; // fungsi pencarian yang sama dengan chatbot
 
 const router = Router();
 
-// Daftar urutan yang BOLEH dipakai. Nilai dari pengguna tidak pernah
-// ditempel langsung ke SQL (supaya aman dari SQL injection).
-const URUTAN = {
-  terbaru: "created_at DESC, id DESC",
-  termurah: "harga ASC, id ASC",
-  termahal: "harga DESC, id ASC",
-  judul: "judul ASC, id ASC",
-};
-
-// Tanda % dan _ punya arti khusus di ILIKE, jadi diberi garis miring terbalik
-const amankanLike = (teks) => teks.replace(/[\\%_]/g, "\\$&");
+const URUTAN_VALID = ["terbaru", "termurah", "termahal", "judul"];
 
 /* ---------- Katalog: cari, filter, urutkan ---------- */
 router.get("/books", async (req, res, next) => {
@@ -26,17 +17,10 @@ router.get("/books", async (req, res, next) => {
     const kata = (req.query.q || "").trim();
     const kategori = parseInt(req.query.kategori, 10) || 0; // 0 = semua kategori
     const tahun = parseInt(req.query.tahun, 10) || 0; // 0 = semua tahun
-    const urut = URUTAN[req.query.sort] || URUTAN.terbaru;
+    const urut = URUTAN_VALID.includes(req.query.sort) ? req.query.sort : "terbaru";
 
     const [hasil, jumlah, daftarTahun] = await Promise.all([
-      pool.query(
-        `SELECT * FROM books
-         WHERE (judul ILIKE $1 OR penulis ILIKE $1)
-           AND ($2::int = 0 OR kategori_id = $2::int)
-           AND ($3::int = 0 OR tahun_terbit = $3::int)
-         ORDER BY ${urut}`,
-        [`%${amankanLike(kata)}%`, kategori, tahun]
-      ),
+      cariBuku({ kata, kategori, tahun, urut }), // judul + penulis, semua kata harus cocok
       pool.query("SELECT COUNT(*)::int AS total FROM books"),
       pool.query(
         "SELECT DISTINCT tahun_terbit FROM books WHERE tahun_terbit IS NOT NULL ORDER BY tahun_terbit DESC"
@@ -45,12 +29,12 @@ router.get("/books", async (req, res, next) => {
 
     res.json({
       success: true,
-      data: hasil.rows,
+      data: hasil,
       meta: {
         total_semua: jumlah.rows[0].total,
         daftar_tahun: daftarTahun.rows.map((r) => r.tahun_terbit),
       },
-      message: `${hasil.rowCount} buku ditemukan`,
+      message: `${hasil.length} buku ditemukan`,
     });
   } catch (err) {
     next(err);
