@@ -3,6 +3,7 @@ import cors from "cors";
 import chatRouter from "./routes/chat.js";
 import booksRouter from "./routes/books.js";
 import katalogRouter from "./routes/katalog.js";
+import bookDetailRouter from "./routes/bookDetail.js";
 
 
 const app = express();
@@ -14,6 +15,7 @@ app.use(express.json({ limit: "5mb"}));
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 app.use("/api/chat", chatRouter);
 app.use("/api", katalogRouter);
+app.use("/api", bookDetailRouter);
 app.use("/api", booksRouter);
 
 
