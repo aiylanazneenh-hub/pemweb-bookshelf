@@ -4,7 +4,9 @@ import chatRouter from "./routes/chat.js";
 import booksRouter from "./routes/books.js";
 import katalogRouter from "./routes/katalog.js";
 import bookDetailRouter from "./routes/bookDetail.js";
-
+import authRouter from "./routes/auth.js";
+import wishlistRouter from "./routes/wishlist.js";
+import bookViewsRouter from "./routes/bookViews.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -14,16 +16,17 @@ app.use(express.json({ limit: "5mb"}));
 
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 app.use("/api/chat", chatRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/wishlist", wishlistRouter);
+app.use("/api/book-views", bookViewsRouter);
 app.use("/api", katalogRouter);
 app.use("/api", bookDetailRouter);
 app.use("/api", booksRouter);
 
 
-
 app.use("/api", (req, res) => {
   res.status(404).json({ pesan: "Endpoint tidak ditemukan" });
 });
-
 
 app.use((err, req, res, next) => {
   console.error(err);
