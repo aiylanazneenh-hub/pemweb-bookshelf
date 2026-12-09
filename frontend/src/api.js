@@ -1,11 +1,16 @@
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
-async function request(path, options = {}) {
+export async function request(path, options = {}) {
+  const token = localStorage.getItem("token");
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
-      headers: { "Content-Type": "application/json" },
       ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
     });
   } catch {
     throw new Error("Tidak bisa terhubung ke server. Pastikan backend sudah berjalan.");
@@ -19,7 +24,9 @@ async function request(path, options = {}) {
   }
 
   if (!res.ok) {
-    throw new Error(data?.pesan || `Permintaan gagal (${res.status})`);
+    const err = new Error(data?.pesan || `Permintaan gagal (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }

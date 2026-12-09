@@ -17,6 +17,7 @@ import {
   ulasanAwal,
 } from "./data/reviews";
 import { rataRating } from "./utils";
+import { getMyWishlist, addToWishlist, removeFromWishlist } from "./wishlistApi";
 
 const filterAwal = { kata: "", kategori: 0, tahun: 0, urut: "terbaru" };
 
@@ -45,26 +46,25 @@ function AppIsi() {
   const tutupModal = useCallback(() => setBukuDipilih(null), []);
   const tutupPanel = useCallback(() => setPanelBuka(false), []);
 
-  // Logout -> semua wishlist dikosongkan (belum disimpan ke Supabase)
-  useEffect(() => {
+useEffect(() => {
+  if (!userId) {
+    setWishlist([]); // logout -> kosongkan tampilan, data di database tetap aman
+    return;
+  }
   let batal = false;
-  const muat = () =>
-    ambilBuku()
-      .then((res) => {
-        if (!batal && Array.isArray(res?.data)) setBooks(res.data);
-      })
-      .catch(() => {}); // backend belum jalan: tetap pakai data bawaan
-  muat();
-  // saat tab kembali aktif (mis. setelah dari panel admin), ambil data terbaru
-  const saatAktif = () => {
-    if (document.visibilityState === "visible") muat();
-  };
-  document.addEventListener("visibilitychange", saatAktif);
+  getMyWishlist()
+    .then((rows) => {
+      if (batal) return;
+      // GET /wishlist mengembalikan baris buku, jadi b.id adalah id bukunya
+      setWishlist(
+        rows.map((b) => ({ id_wishlist: b.id, user_id: userId, book_id: b.id }))
+      );
+    })
+    .catch(() => {});
   return () => {
     batal = true;
-    document.removeEventListener("visibilitychange", saatAktif);
   };
-}, []);
+}, [userId]);
 
   useEffect(() => {
     if (!user) setWishlist([]);
@@ -93,34 +93,40 @@ function AppIsi() {
     return hasil;
   }, [ulasan, books]);
 
-  const tambahWishlist = (book) => {
-    // Wajib login dulu
-    if (!user) {
-      toast("Login dulu untuk menambah buku ke Daftar Pilihan", "info");
-      openAuth("login");
-      return;
-    }
-    if (wishlistUser.some((w) => w.book_id === book.id)) {
-      toast("Buku ini sudah ada di Daftar Pilihan", "info");
-      return;
-    }
-    setWishlist((daftar) => [
-      ...daftar,
-      {
-        id_wishlist: Date.now(),
-        user_id: userId,
-        book_id: book.id,
-      },
-    ]);
+const tambahWishlist = async (book) => {
+  if (!user) {
+    toast("Login dulu untuk menambah buku ke Daftar Pilihan", "info");
+    openAuth("login");
+    return;
+  }
+  if (wishlistUser.some((w) => w.book_id === book.id)) {
+    toast("Buku ini sudah ada di Daftar Pilihan", "info");
+    return;
+  }
+  const item = { id_wishlist: Date.now(), user_id: userId, book_id: book.id };
+  setWishlist((daftar) => [...daftar, item]);
+  try {
+    await addToWishlist(book.id);
     toast(`"${book.judul}" ditambahkan ke Daftar Pilihan`, "sukses");
-  };
+  } catch (err) {
+    setWishlist((daftar) => daftar.filter((w) => w.id_wishlist !== item.id_wishlist));
+    toast(err.message || "Gagal menyimpan ke Daftar Pilihan", "info");
+  }
+};
 
-  const hapusWishlist = (book) => {
-    setWishlist((daftar) =>
-      daftar.filter((w) => !(w.book_id === book.id && w.user_id === userId))
-    );
+const hapusWishlist = async (book) => {
+  const sebelum = wishlist;
+  setWishlist((daftar) =>
+    daftar.filter((w) => !(w.book_id === book.id && w.user_id === userId))
+  );
+  try {
+    await removeFromWishlist(book.id);
     toast(`"${book.judul}" dihapus dari Daftar Pilihan`, "info");
-  };
+  } catch (err) {
+    setWishlist(sebelum);
+    toast(err.message || "Gagal menghapus dari Daftar Pilihan", "info");
+  }
+};
 
   // Dipakai panel samping dan profil: tutup panel, lalu buka detail buku
   const bukaDetailDariPilihan = (b) => {
