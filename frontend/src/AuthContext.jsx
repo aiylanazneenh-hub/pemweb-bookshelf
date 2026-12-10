@@ -44,8 +44,8 @@ export function AuthProvider({ children }) {
   };
 
   const signUp = async ({ nama, email, password }) => {
-    await authApi.register({ nama, email, password });
-    await signIn({ email, password }); // langsung masuk setelah daftar
+  await authApi.register({ nama, email, password });
+  setModal("login"); 
   };
 
   const signOut = () => {

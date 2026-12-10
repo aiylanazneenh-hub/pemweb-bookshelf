@@ -10,7 +10,6 @@ import AuthModal from "./components/AuthModal";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { useToast } from "./components/ui/Toast";
 import { books as bukuAwal} from "./data/books";
-import { ambilBuku } from "./api";
 import {
   NAMA_USER_SEMENTARA,
   USER_ID_SEMENTARA,
@@ -18,6 +17,7 @@ import {
 } from "./data/reviews";
 import { rataRating } from "./utils";
 import { getMyWishlist, addToWishlist, removeFromWishlist } from "./wishlistApi";
+import { request } from "./api.js";
 
 const filterAwal = { kata: "", kategori: 0, tahun: 0, urut: "terbaru" };
 
@@ -69,6 +69,19 @@ useEffect(() => {
   useEffect(() => {
     if (!user) setWishlist([]);
   }, [user]);
+
+  useEffect(() => {
+    if (!user) setWishlist([]);
+  }, [user]);
+
+  // Catat ke book_views setiap modal buku dibuka   <- mulai dari sini
+  useEffect(() => {
+    if (!bukuDipilih) return;
+    request("/book-views", {
+      method: "POST",
+      body: JSON.stringify({ book_id: bukuDipilih.id }),
+    }).catch(() => {});
+  }, [bukuDipilih?.id]);
 
   // Hanya wishlist milik user yang sedang login
   const wishlistUser = useMemo(

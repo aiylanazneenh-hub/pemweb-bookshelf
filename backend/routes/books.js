@@ -7,6 +7,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Router } from "express";
 import { books, categories, simpanBooks } from "../store.js";
+import { requireLogin, requireAdmin } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -117,7 +118,7 @@ function hapusCoverUnggahan(url) {
 
 const sekarang = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
-router.post("/books", (req, res) => {
+router.post("/books", requireLogin, requireAdmin, (req, res) => {
   const { errors, data } = validasiBuku(req.body || {});
   if (Object.keys(errors).length) {
     return res.status(400).json({ pesan: "Data buku tidak valid.", errors });
@@ -141,7 +142,7 @@ router.post("/books", (req, res) => {
   res.status(201).json({ success: true, data: buku, message: "Buku berhasil ditambahkan" });
 });
 
-router.put("/books/:id", (req, res) => {
+router.put("/books/:id", requireLogin, requireAdmin, (req, res) => {
   const buku = books.find((b) => b.id === Number(req.params.id));
   if (!buku) return res.status(404).json({ pesan: "Buku tidak ditemukan." });
 
@@ -162,7 +163,7 @@ router.put("/books/:id", (req, res) => {
   res.json({ success: true, data: buku, message: "Buku berhasil diperbarui" });
 });
 
-router.delete("/books/:id", (req, res) => {
+router.delete("/books/:id", requireLogin, requireAdmin, (req, res) => {
   const index = books.findIndex((b) => b.id === Number(req.params.id));
   if (index === -1) return res.status(404).json({ pesan: "Buku tidak ditemukan." });
   const [dihapus] = books.splice(index, 1);

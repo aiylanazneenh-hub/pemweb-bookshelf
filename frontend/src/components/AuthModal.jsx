@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../AuthContext.jsx";
+import { useToast } from "./ui/Toast";
 import "../auth.css";
 
 const EMPTY = { nama: "", email: "", password: "", konfirmasi: "" };
 
 export default function AuthModal() {
   const { modal, openAuth, closeAuth, signIn, signUp } = useAuth();
+  const toast = useToast();
   const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,9 +46,11 @@ export default function AuthModal() {
       const email = form.email.trim();
       if (isRegister) {
         await signUp({ nama: form.nama.trim(), email, password: form.password });
-      } else {
-        await signIn({ email, password: form.password });
+        setForm({ ...EMPTY, email }); // email terisi otomatis di form login
+        toast("Pendaftaran berhasil! Silakan login.", "sukses");
+        return; // jangan tutup modal, sudah pindah ke tab Login
       }
+      await signIn({ email, password: form.password });
       setForm(EMPTY);
       closeAuth();
     } catch (err) {
