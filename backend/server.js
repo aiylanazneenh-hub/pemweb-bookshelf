@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import chatRouter from "./routes/chat.js";
@@ -7,6 +8,7 @@ import bookDetailRouter from "./routes/bookDetail.js";
 import authRouter from "./routes/auth.js";
 import wishlistRouter from "./routes/wishlist.js";
 import bookViewsRouter from "./routes/bookViews.js";
+import reviewsRouter from "./routes/reviews.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -22,6 +24,7 @@ app.use("/api/book-views", bookViewsRouter);
 app.use("/api", katalogRouter);
 app.use("/api", bookDetailRouter);
 app.use("/api", booksRouter);
+app.use("/api", reviewsRouter);
 
 
 app.use("/api", (req, res) => {
@@ -38,4 +41,3 @@ app.use((err, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`Server berjalan di http://localhost:${PORT}`);
 });
-
