@@ -8,6 +8,7 @@ export default function ReviewSection({ bookId, ulasan, onKirim }) {
   const [rating, setRating] = useState(0);
   const [komentar, setKomentar] = useState("");
   const [error, setError] = useState({});
+  const [mengirim, setMengirim] = useState(false);
 
   const rata = rataRating(ulasan);
   const terurut = [...ulasan].sort(
@@ -15,7 +16,7 @@ export default function ReviewSection({ bookId, ulasan, onKirim }) {
       b.created_at.localeCompare(a.created_at) || b.id_review - a.id_review
   );
 
-  const kirim = (e) => {
+  const kirim = async (e) => {
     e.preventDefault();
     const teks = komentar.trim();
     const baru = {};
@@ -27,9 +28,13 @@ export default function ReviewSection({ bookId, ulasan, onKirim }) {
     setError(baru);
     if (Object.keys(baru).length > 0) return;
 
-    onKirim({ book_id: bookId, rating, komentar: teks });
-    setRating(0);
-    setKomentar("");
+    setMengirim(true);
+    const berhasil = await onKirim({ book_id: bookId, rating, komentar: teks });
+    setMengirim(false);
+    if (berhasil) {
+      setRating(0);
+      setKomentar("");
+    }
   };
 
   return (
@@ -109,9 +114,10 @@ export default function ReviewSection({ bookId, ulasan, onKirim }) {
 
         <button
           type="submit"
-          className="mt-3 border-2 border-slate-900 bg-slate-900 text-[#F6F1E4] px-5 py-2 font-bold hover:bg-amber-700 hover:border-amber-700"
+          disabled={mengirim}
+          className="disabled:opacity-60 mt-3 border-2 border-slate-900 bg-slate-900 text-[#F6F1E4] px-5 py-2 font-bold hover:bg-amber-700 hover:border-amber-700"
         >
-          Kirim ulasan
+          {mengirim ? "Mengirim..." : "Kirim ulasan"}
         </button>
       </form>
     </section>

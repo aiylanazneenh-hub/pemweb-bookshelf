@@ -1,8 +1,3 @@
-// Ulasan buku. Kedua endpoint dilindungi requireLogin (sesuai ketentuan tugas).
-//   GET  /api/books/:id/reviews   daftar ulasan + rata-rata rating
-//   POST /api/books/:id/reviews   body: { rating (1-5), komentar }
-// Supaya pengunjung yang belum login tetap bisa MELIHAT ulasan, hapus "requireLogin"
-// dari router.get di bawah (POST tetap harus login).
 import { Router } from "express";
 import { pool } from "../db.js";
 import { requireLogin } from "../middleware/auth.js";
@@ -31,7 +26,21 @@ async function ringkasan(bookId) {
   return rows[0];
 }
 
-router.get("/books/:id/reviews", requireLogin, async (req, res) => {
+// Ringkasan rating semua buku sekaligus (dipakai kartu katalog). Publik.
+router.get("/reviews/ringkasan", async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT book_id,
+            ROUND(AVG(rating)::numeric, 1)::float AS rata,
+            COUNT(*)::int AS jumlah
+       FROM reviews GROUP BY book_id`
+  );
+  const data = {};
+  for (const r of rows) data[r.book_id] = { rata: r.rata, jumlah: r.jumlah };
+  res.json({ success: true, data });
+});
+
+// Melihat ulasan boleh tanpa login; menulis ulasan wajib login (lihat POST di bawah)
+router.get("/books/:id/reviews", async (req, res) => {
   const id = bacaId(req.params.id);
   if (!id) return res.status(400).json({ pesan: "ID buku tidak valid." });
   if (!(await bukuAda(id))) return res.status(404).json({ pesan: "Buku tidak ditemukan." });

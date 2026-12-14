@@ -10,25 +10,11 @@ import AuthModal from "./components/AuthModal";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { useToast } from "./components/ui/Toast";
 import { books as bukuAwal} from "./data/books";
-import {
-  NAMA_USER_SEMENTARA,
-  USER_ID_SEMENTARA,
-  ulasanAwal,
-} from "./data/reviews";
-import { rataRating } from "./utils";
+import { getRingkasanUlasan, getUlasanBuku, kirimUlasanBuku } from "./reviewsApi";
 import { getMyWishlist, addToWishlist, removeFromWishlist } from "./wishlistApi";
 import { request } from "./api.js";
 
 const filterAwal = { kata: "", kategori: 0, tahun: 0, urut: "terbaru" };
-
-function sekarang() {
-  const p = (n) => String(n).padStart(2, "0");
-  const d = new Date();
-  return (
-    `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
-    `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-  );
-}
 
 function AppIsi() {
   const toast = useToast();
@@ -40,7 +26,8 @@ function AppIsi() {
   const [books, setBooks] = useState(bukuAwal);
 
   const [wishlist, setWishlist] = useState([]);
-  const [ulasan, setUlasan] = useState(ulasanAwal);
+  const [ulasan, setUlasan] = useState([]); // ulasan buku yang sedang dibuka
+  const [ringkasanUlasan, setRingkasanUlasan] = useState({}); // { book_id: { rata, jumlah } }
   const [panelBuka, setPanelBuka] = useState(false);
 
   const tutupModal = useCallback(() => setBukuDipilih(null), []);
@@ -97,14 +84,25 @@ useEffect(() => {
     [wishlistUser, books]
   );
 
-  const ringkasanUlasan = useMemo(() => {
-    const hasil = {};
-    for (const b of books) {
-      const milikBuku = ulasan.filter((u) => u.book_id === b.id);
-      hasil[b.id] = { rata: rataRating(milikBuku), jumlah: milikBuku.length };
+  // Ringkasan rating semua buku untuk kartu katalog
+  useEffect(() => {
+    getRingkasanUlasan().then(setRingkasanUlasan).catch(() => {});
+  }, []);
+
+  // Ambil ulasan dari database setiap modal buku dibuka
+  useEffect(() => {
+    if (!bukuDipilih) {
+      setUlasan([]);
+      return;
     }
-    return hasil;
-  }, [ulasan, books]);
+    let batal = false;
+    getUlasanBuku(bukuDipilih.id)
+      .then(({ ulasan }) => !batal && setUlasan(ulasan))
+      .catch(() => !batal && setUlasan([]));
+    return () => {
+      batal = true;
+    };
+  }, [bukuDipilih?.id]);
 
 const tambahWishlist = async (book) => {
   if (!user) {
@@ -147,20 +145,26 @@ const hapusWishlist = async (book) => {
     setBukuDipilih(b);
   };
 
-  const kirimUlasan = ({ book_id, rating, komentar }) => {
-    setUlasan((daftar) => [
-      ...daftar,
-      {
-        id_review: Math.max(0, ...daftar.map((u) => u.id_review)) + 1,
-        user_id: USER_ID_SEMENTARA,
-        nama: NAMA_USER_SEMENTARA,
-        book_id,
-        rating,
-        komentar,
-        created_at: sekarang(),
-      },
-    ]);
-    toast("Ulasan berhasil dikirim", "sukses");
+  // Mengembalikan true kalau berhasil, supaya form hanya dikosongkan saat sukses
+  const kirimUlasan = async ({ book_id, rating, komentar }) => {
+    if (!user) {
+      toast("Login dulu untuk menulis ulasan", "info");
+      openAuth("login");
+      return false;
+    }
+    try {
+      const { ulasan: baru, meta } = await kirimUlasanBuku(book_id, { rating, komentar });
+      setUlasan((daftar) => [baru, ...daftar]);
+      setRingkasanUlasan((r) => ({
+        ...r,
+        [book_id]: { rata: meta.rata_rata, jumlah: meta.jumlah },
+      }));
+      toast("Ulasan berhasil dikirim", "sukses");
+      return true;
+    } catch (err) {
+      toast(err.message || "Gagal mengirim ulasan", "info");
+      return false;
+    }
   };
 
   return (
@@ -195,7 +199,7 @@ const hapusWishlist = async (book) => {
           onClose={tutupModal}
           sudahDipilih={wishlistUser.some((w) => w.book_id === bukuDipilih.id)}
           onTambahPilihan={tambahWishlist}
-          ulasan={ulasan.filter((u) => u.book_id === bukuDipilih.id)}
+          ulasan={ulasan}
           onKirimUlasan={kirimUlasan}
         />
       )}
