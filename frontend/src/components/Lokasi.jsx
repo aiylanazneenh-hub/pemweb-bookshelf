@@ -1,8 +1,8 @@
 const TOKO = {
-  nama: "BOOKSHELF",
+  nama: "blm tau",
   alamat: "Gg. Buntu, Kota Medan, Sumatera Utara",
   koordinat: "3.58994,98.68092", 
-  telepon: "0812-3456-7890",
+  telepon: "blm tau",
   jam: [
     ["Senin - Jumat", "09.00 - 20.00"],
     ["Sabtu - Minggu", "10.00 - 18.00"],
