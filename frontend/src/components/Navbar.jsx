@@ -21,6 +21,7 @@ export default function Navbar({
         <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm sm:text-base font-medium">
           <a href="#beranda" className={link}>Beranda</a>
           <a href="#koleksi" className={link}>Koleksi</a>
+          <a href="#lokasi" className={link}>Lokasi</a>
         </div>
 
         {/* Tombol Buku Dipilih & AuthStatus di Kanan */}

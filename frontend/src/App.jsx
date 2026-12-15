@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import Katalog from "./components/Katalog";
+import Lokasi from "./components/Lokasi";
 import BookModal from "./components/BookModal";
 import WishlistPanel from "./components/WishlistPanel";
 import Footer from "./components/Footer";
@@ -187,6 +188,7 @@ const hapusWishlist = async (book) => {
           ringkasanUlasan={ringkasanUlasan}
           books = {books}
         />
+        <Lokasi />
       </main>
 
       <Footer />
