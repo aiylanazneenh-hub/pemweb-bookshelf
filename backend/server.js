@@ -38,6 +38,11 @@ app.use((err, req, res, next) => {
     .json({ pesan: err.message || "Terjadi kesalahan pada server" });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server berjalan di http://localhost:${PORT}`);
-});
+// Di Vercel server dijalankan sebagai serverless function, jadi tidak perlu listen()
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Server berjalan di http://localhost:${PORT}`);
+  });
+}
+
+export default app;
