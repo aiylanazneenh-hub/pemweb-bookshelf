@@ -49,11 +49,11 @@
       </div>
       <div class="bg-white p-6 border-2 border-slate-900 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]">
         <h3 class="text-slate-600 font-bold uppercase text-xs tracking-wider">Pengguna Terdaftar</h3>
-        <p class="text-4xl font-serif font-bold text-slate-900 mt-2">--</p>
+        <p id="stat-total-user" class="text-4xl font-serif font-bold text-slate-900 mt-2">--</p>
       </div>
       <div class="bg-white p-6 border-2 border-slate-900 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]">
         <h3 class="text-slate-600 font-bold uppercase text-xs tracking-wider">Total Ulasan Masuk</h3>
-        <p class="text-4xl font-serif font-bold text-slate-900 mt-2">--</p>
+        <p id="stat-total-ulasan" class="text-4xl font-serif font-bold text-slate-900 mt-2">--</p>
       </div>
     </div>
 
@@ -265,7 +265,19 @@
         </tr>`).join("");
     }
 
+    // Statistik pengguna & ulasan dari database (khusus admin)
+    async function muatStatistik() {
+      try {
+        const { data } = await api("/admin/stats");
+        $("stat-total-user").textContent = data.total_user;
+        $("stat-total-ulasan").textContent = data.total_ulasan;
+      } catch {
+        // biarkan tampil "--" kalau gagal
+      }
+    }
+
     async function muatData() {
+      muatStatistik();
       const tbody = $("tabel-buku");
       tbody.innerHTML = `<tr><td colspan="8" class="px-3 py-8 text-center text-slate-600">Memuat data buku...</td></tr>`;
       try {

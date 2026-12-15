@@ -9,6 +9,7 @@ import authRouter from "./routes/auth.js";
 import wishlistRouter from "./routes/wishlist.js";
 import bookViewsRouter from "./routes/bookViews.js";
 import reviewsRouter from "./routes/reviews.js";
+import adminStatsRouter from "./routes/adminStats.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -21,6 +22,7 @@ app.use("/api/chat", chatRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/wishlist", wishlistRouter);
 app.use("/api/book-views", bookViewsRouter);
+app.use("/api/admin", adminStatsRouter);
 app.use("/api", katalogRouter);
 app.use("/api", bookDetailRouter);
 app.use("/api", booksRouter);
