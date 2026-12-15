@@ -408,7 +408,7 @@ async function pilihCover() {
       if (!d.judul) e.judul = "Judul wajib diisi.";
       if (!d.penulis) e.penulis = "Penulis wajib diisi.";
       if (!d.kategori_id) e.kategori_id = "Pilih kategori.";
-      if (!Number.isInteger(d.harga) || d.harga < 0) e.harga = "Harga harus bilangan bulat 0 atau lebih.";
+      if (!Number.isInteger(d.harga) || d.harga <= 0) e.harga = "Harga harus bilangan bulat 0 atau lebih.";
       if (!Number.isInteger(d.stok) || d.stok < 0) e.stok = "Stok harus bilangan bulat 0 atau lebih.";
       if (!Number.isInteger(d.tahun_terbit) || d.tahun_terbit < 1000 || d.tahun_terbit > tahunMaks)
         e.tahun_terbit = `Tahun terbit harus antara 1000 dan ${tahunMaks}.`;
