@@ -2,11 +2,6 @@ const TOKO = {
   nama: "blm tau",
   alamat: "Gg. Buntu, Kota Medan, Sumatera Utara",
   koordinat: "3.58994,98.68092", 
-  telepon: "blm tau",
-  jam: [
-    ["Senin - Jumat", "09.00 - 20.00"],
-    ["Sabtu - Minggu", "10.00 - 18.00"],
-  ],
   embedSrc: "https://www.google.com/maps/embed?pb=!1m17!1m12!1m3!1d248.87433471816783!2d98.68067979542285!3d3.5899159700155545!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m2!1m1!2zM8KwMzUnMjMuOCJOIDk4wrA0MCc1MS4zIkU!5e0!3m2!1sid!2sid!4v1797337628986!5m2!1sid!2sid",
 };
 
@@ -44,27 +39,6 @@ export default function Lokasi() {
               Alamat
             </h3>
             <p>{TOKO.alamat}</p>
-          </div>
-
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
-              Jam buka
-            </h3>
-            <ul className="text-sm">
-              {TOKO.jam.map(([hari, jam]) => (
-                <li key={hari} className="flex justify-between gap-4">
-                  <span>{hari}</span>
-                  <span className="font-bold">{jam}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
-              Telepon
-            </h3>
-            <p>{TOKO.telepon}</p>
           </div>
 
           <div className="flex flex-wrap gap-3 mt-auto">
